@@ -11,7 +11,7 @@ Symcon-MCP-Server, lässt sich aber genauso aus eigenen PHP-Skripten nutzen.
   (Entwickler von IPSView) zur Verfügung gestellt hat. Vielen Dank dafür! Die Referenz liegt nicht bei; die für
   die Arbeit nötigen Informationen stehen in `KI-ANLEITUNG.md`.
 - **Lizenz:** MIT, siehe `LICENSE`
-- **Version:** 1.6.1
+- **Version:** 1.7
 
 > **Inoffizielles Modul.** Es wird weder vom Entwickler von IPSView noch von Symcon unterstützt. Es arbeitet mit
 > dem internen Dateiformat von IPSView. Getestet mit IPSView 6.5 (6.5.20) und Symcon 9.1 Rust Edition (Beta).
@@ -84,7 +84,8 @@ Tipp: Lass die KI zuerst eine Testseite oder eine Kopie deiner Ansicht bearbeite
 - **Wer die Variable „Befehl“ beschreiben darf, kann jede IPSView-Ansicht ändern.** Zugriff entsprechend
   beschränken.
 - Vor jeder Änderung wird der bisherige Stand der Ansicht als verstecktes Dokument-Medienobjekt unterhalb der
-  Instanz gesichert (Anzahl pro Ansicht einstellbar, Standard 20).
+  Instanz gesichert. Erhalten bleiben die neuesten 20, alle der letzten 3 Tage und je Tag eine der letzten 14 Tage,
+  höchstens 200 MB je Ansicht (alles in der Instanz einstellbar).
 - `{"cmd":"backups","view":ID}` listet die Sicherungen, `{"cmd":"restore","view":ID,"backup":ID}` stellt eine
   wieder her. Der aktuelle Stand wird vorher ebenfalls gesichert.
 - Jede Änderung wird vor dem Speichern geprüft: Unbekannte Elementtypen oder Eigenschaften, fehlende
@@ -136,6 +137,14 @@ der Antwort aus „Ergebnis“ und der Symcon- und IPSView-Version.
 
 ## Versionen
 
+- **1.7 (Beta):** Layout-Prüfung schätzt jetzt auch die **Textbreite** und meldet Texte, die vermutlich abgeschnitten
+  werden oder umbrechen (bei Wertanzeigen zählt der längste mögliche Profiltext). Elemente auf derselben Variable
+  (z. B. Fenstersymbol mit Zustandstext) gelten nicht mehr als Überlappung. `updateControls` ändert einzelne Werte
+  per Punkt-Pfad (`"Widget.dynamicscaling"`, `"Font.Size"`). `addImage` prüft auf Wunsch eine MD5-Prüfsumme der
+  Bilddaten (`md5`). **Sicherungen:** alle der letzten Tage bleiben erhalten (`BackupKeepAllDays`, Standard 3),
+  begrenzt durch `BackupMaxMB` (Standard 200 MB je Ansicht); bisher konnten an Arbeitstagen die Stände vom Vortag
+  schon weg sein. KI-Anleitung: Grundriss aus Flächen, Vorlage für Verlaufs-Popups (Klima, Heizung, Feuchte),
+  kurze Zustandstexte, Warnfläche, Regel zur Textbreite, Prüfsumme bei Bildern.
 - **1.6.1 (Beta):** Layout-Prüfung verlangt jetzt Texthöhe ≥ 1,7 × Schriftgröße (1,4 reichte nicht, Unterlängen
   wurden abgeschnitten); KI-Anleitung um die Regel zur Texthöhe ergänzt.
 - **1.6 (Beta):** Layout-Hinweise nach `apply` für die geänderten Seiten (Überlappungen, Karten- und Seitenrand,

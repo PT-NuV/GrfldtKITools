@@ -22,7 +22,7 @@
  */
 class GrfldtKITools extends IPSModule
 {
-    private const VERSION = '1.6.1';
+    private const VERSION = '1.7';
     private const IVC_MODULE_ID = '{A9AD5292-2244-15E7-6007-C7B75164AE00}';
 
     // Reguläre Elementtypen laut Datenmodell-Referenz von IPSView 6.5 (dürfen neu angelegt werden)
@@ -171,6 +171,9 @@ class GrfldtKITools extends IPSModule
         $this->RegisterPropertyInteger('BackupKeep', 20);
         // Zusätzlich je Tag die letzte Sicherung so viele Tage aufheben (0 = aus)
         $this->RegisterPropertyInteger('BackupKeepDays', 14);
+        // Alle Sicherungen der letzten Tage vollständig aufheben (ab 1.7), begrenzt durch den Speicherplatz
+        $this->RegisterPropertyInteger('BackupKeepAllDays', 3);
+        $this->RegisterPropertyInteger('BackupMaxMB', 200);
         // Stand jeder Ansicht nach dem letzten Speichern durch das Modul (erkennt Überschreiben durch den Designer)
         $this->RegisterAttributeString('SavedStates', '{}');
         $this->RegisterVariableString('Command', 'Befehl', '', 1);
@@ -288,13 +291,13 @@ class GrfldtKITools extends IPSModule
                 'renamePage' => '{page, to}',
                 'deletePage' => '{page}',
                 'addControls' => '{page, controls:[{Type,...,ref?}]}',
-                'updateControls' => '{page, items:[ItemID], values:{}} oder {page, updates:[{item, values}]}',
+                'updateControls' => '{page, items:[ItemID], values:{}} oder {page, updates:[{item, values}]}; einzelne Werte auch als "Widget.<Schlüssel>" bzw. "Font.Size"/"Font.isBold"/"Font.FontFamily" (null entfernt)',
                 'deleteControls' => '{page, items:[ItemID]}',
                 'moveControls' => '{page, items:[ItemID]|"all", dx, dy}',
                 'transferControls' => '{from, to, items:[ItemID]|"all", dx?, dy?}',
                 'copyControls' => '{from, to?, items:[ItemID]|"all", dx?, dy?, replaceIds?:{alt:neu}, replaceText?:{alt:neu}, ref?}',
                 'copyPage' => '{page, to, title?, replaceIds?:{alt:neu}, replaceText?:{alt:neu}}',
-                'addImage' => '{media? | file? | data? (Base64 PNG/JPG), ref?}',
+                'addImage' => '{media? | file? | data? (Base64 PNG/JPG), md5? (Prüfsumme der Bilddaten, bricht bei Abweichung ab), ref?}',
                 'setBackground' => '{page, media? | file? | hash?, layout?}'
             ],
             'colors' => 'Farben als "#RRGGBB" oder "#AARRGGBB": ' . implode(', ', self::COLOR_KEYS),
@@ -762,6 +765,37 @@ class GrfldtKITools extends IPSModule
         if (in_array($k, ['ItemID', 'ItemIdx', 'Type'], true)) {
             throw new Exception('"' . $k . '" wird vom Modul verwaltet.');
         }
+        // Einzelne Werte in Widget oder Font ändern (ab 1.7): "Widget.dynamicscaling", "Font.Size"; null entfernt
+        if (strpos($k, '.') !== false) {
+            [$parent, $sub] = explode('.', $k, 2);
+            if ($parent === 'Widget' && $sub !== '') {
+                $w = isset($c->Widget) ? (array) $c->Widget : [];
+                $sub = mb_strtolower($sub);
+                if ($v === null) {
+                    unset($w[$sub]);
+                } else {
+                    $w[$sub] = $v;
+                }
+                $c->Widget = $this->NormalizeWidget($w);
+                return;
+            }
+            if ($parent === 'Font' && in_array($sub, ['FontFamily', 'Size', 'isBold'], true)) {
+                $f = isset($c->Font) ? (array) $c->Font : ['FontFamily' => '', 'Size' => 12, 'isBold' => false];
+                if ($sub === 'Size') {
+                    if (!is_numeric($v) || (float) $v <= 0) {
+                        throw new Exception('"Font.Size" muss eine Zahl größer 0 sein.');
+                    }
+                    $f['Size'] = $v + 0;
+                } elseif ($sub === 'isBold') {
+                    $f['isBold'] = (bool) $v;
+                } else {
+                    $f['FontFamily'] = (string) $v;
+                }
+                $c->Font = (object) $f;
+                return;
+            }
+            throw new Exception('Unbekannte Element-Eigenschaft "' . $k . '" (Punkt-Pfade gibt es für Widget.<Schlüssel> und Font.FontFamily/Size/isBold).');
+        }
         if (!in_array($k, self::CONTROL_KEYS, true)) {
             throw new Exception('Unbekannte Element-Eigenschaft "' . $k . '".');
         }
@@ -1053,12 +1087,17 @@ class GrfldtKITools extends IPSModule
                         . ($lines > 1 ? ' und ' . $lines . ' Zeilen' : '') . ' zu niedrig (mindestens ' . ceil($need) . ')';
                 }
             }
+            $hint = $this->TextWidthHint($c, $b);
+            if ($hint !== null) {
+                $hints[] = $where . $name($c) . ': ' . $hint;
+            }
             $hint = $this->ValueButtonHint($c);
             if ($hint !== null) {
                 $hints[] = $where . $name($c) . ': ' . $hint;
             }
         }
-        // Überlappungen auf derselben Ebene (gleiche Variable darf sich überlappen, z. B. mehrere Spots)
+        // Überlappungen auf derselben Ebene. Elemente auf derselben Variable dürfen sich überlappen (mehrere Spots,
+        // Symbol mit Zustandstext darüber, ab 1.7 auch bei verschiedenen Elementtypen).
         $n = count($content);
         for ($i = 0; $i < $n; $i++) {
             for ($j = $i + 1; $j < $n; $j++) {
@@ -1067,7 +1106,7 @@ class GrfldtKITools extends IPSModule
                 if ((int) ($a->ItemLayer ?? 2) !== (int) ($b->ItemLayer ?? 2)) {
                     continue;
                 }
-                if (!empty($a->ID) && (int) ($a->ID ?? 0) === (int) ($b->ID ?? 0) && $a->Type === $b->Type) {
+                if (!empty($a->ID) && (int) ($a->ID ?? 0) === (int) ($b->ID ?? 0)) {
                     continue;
                 }
                 $ox = min($ab[2], $bb[2]) - max($ab[0], $bb[0]);
@@ -1097,6 +1136,94 @@ class GrfldtKITools extends IPSModule
             $hints[] = $where . '… und ' . $rest . ' weitere Hinweise';
         }
         return $hints;
+    }
+
+    // Geschätzte Textbreite in Pixeln. Schriftgrößen sind Punkt (× 1,333 = Pixel); Zeichenbreiten in Geviert nach Art
+    // des Zeichens (an der Standardschrift von IPSView abgeglichen: schmale Zeichen, Ziffern, Großbuchstaben, m/w).
+    private function TextWidthPx(string $t, float $size, bool $bold): float
+    {
+        $sum = 0.0;
+        foreach (preg_split('//u', $t, -1, PREG_SPLIT_NO_EMPTY) as $ch) {
+            if ($ch === ' ' || strpos("iIl.,:;'|!", $ch) !== false) {
+                $w = 0.25;
+            } elseif (strpos('fjrt()[]-/', $ch) !== false) {
+                $w = 0.35;
+            } elseif ($ch === '°') {
+                $w = 0.38;
+            } elseif (strpos('mwMW%', $ch) !== false) {
+                $w = 0.8;
+            } elseif (preg_match('/^[0-9]$/', $ch)) {
+                $w = 0.56;
+            } elseif (preg_match('/^\p{Lu}$/u', $ch)) {
+                $w = 0.65;
+            } else {
+                $w = 0.55;
+            }
+            $sum += $w;
+        }
+        return $sum * ($bold ? 1.05 : 1.0) * $size * 1.333;
+    }
+
+    // Textbreite (ab 1.7): Schätzung, ob ein Text in sein Feld passt (TextWidthPx). Passt der Text nicht in eine Zeile,
+    // aber umgebrochen in die Höhe des Felds, ist alles in Ordnung. Bei Wertanzeigen zählt der längste mögliche Text
+    // (Zuordnungen) bzw. der aktuell formatierte Wert.
+    private function TextWidthHint(object $c, array $b): ?string
+    {
+        $type = $c->Type ?? '';
+        $size = (float) ($c->Font->Size ?? 0);
+        if ($size <= 0 || !empty($c->AutoSize) || !in_array($type, ['IPSTxtLabel', 'IPSVarLabel'], true)) {
+            return null;
+        }
+        $text = '';
+        if ($type === 'IPSTxtLabel') {
+            $text = (string) ($c->Text1 ?? '');
+        } else {
+            $step = (int) ($c->Step ?? 0);
+            $id = (int) ($c->ID ?? 0);
+            if ($step === 1 && !empty($c->Associations)) {
+                foreach ($c->Associations as $a) {
+                    $t = (string) (is_object($a) ? ($a->Text ?? '') : ($a['Text'] ?? ''));
+                    if (mb_strlen($t) > mb_strlen($text)) {
+                        $text = $t;
+                    }
+                }
+            } elseif ($step === 6 && $id > 0 && IPS_VariableExists($id)) {
+                $text = (string) @GetValueFormatted($id);
+                $v = IPS_GetVariable($id);
+                $profile = $v['VariableCustomProfile'] ?: $v['VariableProfile'];
+                if ($profile !== '' && IPS_VariableProfileExists($profile)) {
+                    $pr = IPS_GetVariableProfile($profile);
+                    foreach ($pr['Associations'] as $a) {
+                        $t = $pr['Prefix'] . $a['Name'] . $pr['Suffix'];
+                        if (mb_strlen($t) > mb_strlen($text)) {
+                            $text = $t;
+                        }
+                    }
+                }
+            }
+        }
+        $longest = '';
+        foreach (preg_split('/\r?\n/', $text) as $line) {
+            if (mb_strlen($line) > mb_strlen($longest)) {
+                $longest = $line;
+            }
+        }
+        if ($longest === '') {
+            return null;
+        }
+        $w = $b[2] - $b[0];
+        $h = $b[3] - $b[1];
+        $est = $this->TextWidthPx($longest, $size, !empty($c->Font->isBold));
+        if ($est <= $w) {
+            return null;
+        }
+        $lines = substr_count($text, "\n") + (int) ceil($est / max(1, $w - 2));
+        if (strpos($longest, ' ') !== false && $lines * $size * 1.7 <= $h + 0.5) {
+            return null; // bricht um, passt aber in die Höhe
+        }
+        return 'Text „' . mb_substr($longest, 0, 30) . '“ ist vermutlich zu breit (etwa ' . round($est) . ' statt ' . round($w)
+            . ' px) und wird abgeschnitten oder umgebrochen: Feld breiter, Schrift kleiner oder Text kürzer'
+            . ($type === 'IPSVarLabel' ? ' (z. B. eigene Zuordnungen mit Step 1)' : '');
     }
 
     // Passt der Wert eines Werteknopfs zur Variable (Typ, Zuordnungen bzw. Auswahl der Darstellung)?
@@ -1240,6 +1367,14 @@ class GrfldtKITools extends IPSModule
             $data = base64_encode($raw);
         } else {
             throw new Exception('Bildquelle fehlt (media, file oder data).');
+        }
+        // Prüfsumme (ab 1.7): schützt vor Abschreibfehlern in langen Base64-Texten
+        if (isset($op['md5'])) {
+            $sum = md5(base64_decode($data));
+            if (strtolower(trim((string) $op['md5'])) !== $sum) {
+                throw new Exception('Prüfsumme des Bildes stimmt nicht (erwartet ' . $op['md5'] . ', erhalten ' . $sum
+                    . '). Die Bilddaten wurden vermutlich fehlerhaft übertragen.');
+            }
         }
         $info = @getimagesizefromstring(base64_decode($data));
         if ($info === false) {
@@ -1723,23 +1858,54 @@ class GrfldtKITools extends IPSModule
         return array_keys($ids);
     }
 
-    // Behalten: die neuesten BackupKeep Sicherungen und zusätzlich je Tag die letzte der letzten BackupKeepDays Tage
+    // Behalten: die neuesten BackupKeep Sicherungen, alle der letzten BackupKeepAllDays Tage und zusätzlich je Tag die
+    // letzte der letzten BackupKeepDays Tage. Werden es mehr als BackupMaxMB, fallen die ältesten weg (die neuesten
+    // BackupKeep bleiben immer).
     private function PruneBackups(int $viewID): void
     {
         $ids = $this->BackupIDs($viewID);
         $keepN = max(1, $this->ReadPropertyInteger('BackupKeep'));
         $days = max(0, $this->ReadPropertyInteger('BackupKeepDays'));
-        $keep = array_slice($ids, -$keepN);
+        $allDays = max(0, $this->ReadPropertyInteger('BackupKeepAllDays'));
+        $maxBytes = max(1, $this->ReadPropertyInteger('BackupMaxMB')) * 1048576;
+        $newest = array_slice($ids, -$keepN);
+        $keep = $newest;
+        $times = [];
+        foreach ($ids as $id) {
+            $times[$id] = $this->BackupTime($id);
+        }
+        if ($allDays > 0) {
+            $limit = time() - $allDays * 86400;
+            foreach ($ids as $id) {
+                if ($times[$id] >= $limit) {
+                    $keep[] = $id;
+                }
+            }
+        }
         if ($days > 0) {
             $limit = strtotime('today') - ($days - 1) * 86400;
             $perDay = [];
             foreach ($ids as $id) {
-                $t = $this->BackupTime($id);
-                if ($t >= $limit) {
-                    $perDay[date('Ymd', $t)] = $id; // letzte des Tages gewinnt (Liste ist aufsteigend)
+                if ($times[$id] >= $limit) {
+                    $perDay[date('Ymd', $times[$id])] = $id; // letzte des Tages gewinnt (Liste ist aufsteigend)
                 }
             }
             $keep = array_merge($keep, array_values($perDay));
+        }
+        $keep = array_values(array_unique($keep));
+        // Speicherplatz begrenzen: älteste zuerst opfern, die neuesten BackupKeep nie
+        $size = 0;
+        foreach ($keep as $id) {
+            $size += (int) IPS_GetMedia($id)['MediaSize'];
+        }
+        foreach ($ids as $id) { // aufsteigend = älteste zuerst
+            if ($size <= $maxBytes) {
+                break;
+            }
+            if (in_array($id, $keep, true) && !in_array($id, $newest, true)) {
+                $size -= (int) IPS_GetMedia($id)['MediaSize'];
+                $keep = array_values(array_diff($keep, [$id]));
+            }
         }
         foreach ($ids as $id) {
             if (!in_array($id, $keep, true)) {

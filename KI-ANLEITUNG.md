@@ -55,10 +55,13 @@ Wenn die Symcon-Funktion `GKT_Execute` aufrufbar ist (z. B. über einen Skript-A
    `restore`). Bei einem Fehler zurückspielen statt von Hand zu reparieren. Ab Version 1.6: mit `diff` sehen, was
    sich seit einer Sicherung geändert hat, und mit `restorePage` nur eine einzelne Seite zurückholen. Bei `apply`
    einen kurzen Vermerk in `note` mitgeben (z. B. `"Garten: Robby-Karte neu"`); er steht im Namen der Sicherung und
-   hilft später beim Finden des richtigen Stands.
+   hilft später beim Finden des richtigen Stands. Ab Version 1.7 bleiben alle Sicherungen der letzten Tage erhalten
+   (`BackupKeepAllDays`, Standard 3), dazu die neuesten 20 und je Tag eine der letzten 14 Tage; begrenzt durch
+   `BackupMaxMB` (Standard 200 MB je Ansicht).
    - **Hinweise nach `apply` lesen.** Ab Version 1.6 prüft das Modul die geänderten Seiten auf Überlappungen,
      Elemente über dem Karten- oder Seitenrand, zu niedrige Texte und unpassende Werte von Werteknöpfen und meldet das
-     unter `hints`. Diese Hinweise vor dem Speichern (beim `dryRun`) beheben oder dem Nutzer begründen.
+     unter `hints`. Ab 1.7 kommen vermutlich zu breite Texte hinzu (Schätzung, siehe „Textbreite“ in Abschnitt 7);
+     Elemente auf derselben Variable (z. B. Fenstersymbol mit Zustandstext) gelten nicht mehr als Überlappung. Diese Hinweise vor dem Speichern (beim `dryRun`) beheben oder dem Nutzer begründen.
    - **Nicht parallel arbeiten.** Arbeiten zwei Unterhaltungen gleichzeitig an derselben Ansicht, überschreiben sie
      sich gegenseitig. Vor größeren Umbauen mit `backups` prüfen, ob kurz vorher jemand anderes gespeichert hat.
 5. **Nur ändern, was gewünscht ist.** Lizenz-, Versions-, Passwort-, Farb- und Sondereinstellungen bestehender
@@ -107,13 +110,13 @@ Alle Operationen eines `apply` werden zusammen geprüft und gespeichert. Schläg
 | `renamePage` | `page`, `to` | Verweise werden mit umbenannt |
 | `deletePage` | `page` | Hauptseite nicht löschbar |
 | `addControls` | `page`, `controls:[…]` | jedes Element mit `Type` und Feldern; optional `ref` für die Rückgabe der neuen ItemID |
-| `updateControls` | `page`, `items`, `values` oder `page`, `updates:[{item, values}]` | Wert `null` entfernt ein Feld |
+| `updateControls` | `page`, `items`, `values` oder `page`, `updates:[{item, values}]` | Wert `null` entfernt ein Feld; ab 1.7 einzelne Werte als `"Widget.<Schlüssel>"` oder `"Font.Size"`/`"Font.isBold"`/`"Font.FontFamily"` |
 | `deleteControls` | `page`, `items` | |
 | `moveControls` | `page`, `items` oder `"all"`, `dx`, `dy` | verschieben |
 | `transferControls` | `from`, `to`, `items`, `dx?`, `dy?` | auf eine andere Seite verschieben |
 | `copyControls` | `from`, `to?`, `items`, `dx?`, `dy?`, `replaceIds?`, `replaceText?`, `ref?` | Elemente kopieren (neue ItemIDs); mit `ref` liefert `refs` die neuen ItemIDs |
 | `copyPage` | `page`, `to`, `title?`, `replaceIds?`, `replaceText?` | Seite samt Elementen kopieren, z. B. ein Popup für einen weiteren Raum |
-| `addImage` | `media` oder `file` oder `data`, `ref?` | Bild in die Ansicht aufnehmen; Ergebnis `refs` enthält die Bildkennung; mit `ref` in derselben Anweisung als `"ref:Name"` nutzbar |
+| `addImage` | `media` oder `file` oder `data`, `md5?`, `ref?` | Bild in die Ansicht aufnehmen; `md5` (ab 1.7) = Prüfsumme der Bilddaten, bei Abweichung bricht die Anweisung ab; Ergebnis `refs` enthält die Bildkennung; mit `ref` in derselben Anweisung als `"ref:Name"` nutzbar |
 | `setBackground` | `page`, `media`/`file`/`hash`, `layout?` | Seitenhintergrund (siehe Hinweis zu Handys in Abschnitt 6) |
 
 Komfortfunktionen des Moduls:
@@ -130,6 +133,9 @@ Komfortfunktionen des Moduls:
   die Anweisung ab.
 - **`Widget`** darf mit beliebiger Schreibweise und Zahlen/Wahrheitswerten übergeben werden; das Modul schreibt die
   Schlüssel klein und die Werte als Text.
+- **Einzelne Werte ändern** (ab 1.7): `{"op":"updateControls","page":"…","updates":[{"item":12,"values":
+  {"Widget.dynamicscaling":true,"Font.Size":14}}]}` ändert nur diese Werte; das übrige Widget bzw. die übrige Schrift
+  bleibt. `null` entfernt einen Widget-Schlüssel. Vorher musste das ganze Widget-Objekt gelesen und zurückgeschrieben werden.
 - Das Modul vergibt `ItemID`, `ItemName` und `ItemIdx` selbst.
 - **Kopieren mit Austausch** (ab 1.5): `replaceIds` ist ein Objekt `{"alte ID":"neue ID"}` und gilt für `ID`,
   `Widget.objectid`, `Widget.id2`, `WidgetVars.WidgetID` und die Variablen in `Remote`; `replaceText` ersetzt
@@ -316,8 +322,13 @@ Element, z. B. Legende eines Diagramms schalten).
 | 2015 | Security | 3033 | Sun | 4027 | Moon |
 
 - **Eigene Symbole per Base64:** klein halten (z. B. 24–48 px, als PNG mit wenigen Farben, möglichst unter
-  1,2 KB Base64), damit beim Übertragen keine Zeichen verloren gehen. Am sichersten mit `"ref:Name"` arbeiten; wer
-  Kennungen von Hand einträgt, prüft sie vorher mit einem `dryRun` des `addImage`.
+  1,2 KB Base64), damit beim Übertragen keine Zeichen verloren gehen. Ab 1.7 die MD5-Prüfsumme der Bilddaten in
+  `md5` mitgeben: Ein Abschreibfehler im Base64 fällt dann sofort auf, statt ein kaputtes Bild zu speichern. Am
+  sichersten mit `"ref:Name"` arbeiten; wer Kennungen von Hand einträgt, prüft sie vorher mit einem `dryRun` des
+  `addImage`.
+- **Größere Bilder** (z. B. ein Grundriss mit einigen KB) besser als Bild-Medienobjekt in Symcon ablegen und mit
+  `media` aufnehmen. Wird der Base64-Text dafür in Stücken übertragen, jedes Stück und das Ganze mit einer Prüfsumme
+  kontrollieren; sich wiederholende Stücke lassen sich auf dem Server mit `str_repeat` nachbauen statt abzuschreiben.
 - **Wichtig für Smartphones:** Seitenhintergründe (`setBackground`) werden auf kleineren Geräten nicht mitskaliert.
   Grundrisse und andere Bilder, die mitskalieren sollen, als `IPSImage`-Element anlegen.
 
@@ -368,6 +379,11 @@ Element, z. B. Legende eines Diagramms schalten).
   Schrift 16 → 28, Schrift 26 → 45. Darunter schneidet IPSView Unterlängen wie g, p, y teilweise ab. Text mittig
   ausrichten (`TextAlign` 4–6); Felder dürfen dafür größer als der sichtbare Text sein, sollten aber keine Knöpfe
   überdecken (sonst fangen sie dort das Antippen ab).
+- **Textbreite:** Schriftgrößen sind Punkt, ein Zeichen braucht im Mittel etwa 0,52 × Schriftgröße × 1,33 Pixel
+  (fett etwa 0,56). Faustregel bei Schrift 13: rund 9 px je Zeichen, „an bei Bewegung, aus nach 2 min“ braucht also
+  fast 300 px. Bei Wertanzeigen an den **längsten** möglichen Text denken, nicht an den aktuellen: Profiltexte wie
+  „Keine Bewegung“ sind länger als „Bewegung“. Zu schmale Felder schneiden ab oder brechen in eine unsichtbare zweite
+  Zeile um. Ab 1.7 schätzt das Modul die Breite und meldet verdächtige Felder unter `hints`.
 - **Regler ohne Teilstriche:** `IPSSlider` mit `Widget.tickheight` `"0"`.
 - **Fortschrittsbalken** (z. B. Akku): `IPSProgressbar` mit `Widget.minvalue`/`maxvalue`, `tickheight` `"0"`,
   `trackcoloractive`, `trackcolorinactive`, `tracksizeactive`, `tracksizeinactive`. Diese Schlüssel wirken auch hier,
@@ -395,6 +411,28 @@ Element, z. B. Legende eines Diagramms schalten).
   in Kartengröße mit `Text2` = Popup-Seite. Das Popup schließt beim Tippen außerhalb.
 - **Spalte mit Gerätedaten:** platzsparend untereinander, Gerätename als Überschrift, darunter je Zeile Bezeichnung
   (`IPSTxtLabel`) und Wert (`IPSVarLabel`, `Step` 6).
+- **Kurze Zustandstexte in Kästen:** Wo wenig Platz ist (Kästen im Popup, Pillen im Grundriss), statt der
+  Profiltexte eigene Zuordnungen verwenden: `IPSVarLabel` mit `Step` 1 und `Associations`, z. B. `false` → „keine“,
+  `true` → „erkannt“ (in Akzentfarbe). Das bricht nicht um und hebt den wichtigen Zustand hervor.
+- **Grundriss aus Flächen** (einfache Räume wie eine Garage, ab 1.7 empfohlen): statt eines Bildes `IPSShapeRect` auf
+  Ebene 1. Wände als gefüllte Rechtecke mit hellem Rand (z. B. Fläche `#5d6862`, Rand `#c8d0ca`, `BW` 1, 18 px
+  dick), ein Tor als Rechteck nur mit Rand (`BackColor1` `"#00000000"`) und einer 1 px hohen Mittellinie, Möbel und
+  Regale als Rahmen in einem dunkleren Grau mit 1–2 px hohen Linien als Fachböden. Vorteile: kein Bild-Upload,
+  gestochen scharf auf jedem Gerät, der Nutzer kann alles im Designer verschieben. Für Räume mit Türschwüngen,
+  Treppen oder vielen Möbeln bleibt ein Bild die bessere Wahl.
+- **Verlaufs-Popup (Klima, Heizung, Feuchte)**, bewährtes Maß für 560 × 400 (`addPage` mit `kind` `popup`,
+  Hintergrund `#1f2622`): Titel bei 20/12,5 (400 × 31, Schrift 18 fett), Untertitel „… · letzte 24 Stunden“ bei
+  20/40,5 (Schrift 12, gedämpft); drei Kästen 166 × 64 bei x 20, 197 und 374, y 70 (Fläche `#262e29`, Ecken 10),
+  darin Beschriftung bei +12/+6,5 (Schrift 11) und Wert bei +12/+24 (142 × 34, Schrift 20 fett, `Step` 6, Farbe der
+  Reihe); Legende bei y 146,5 (je ein 16 × 3-Strich bzw. 14 × 12-Kästchen für Bänder); Diagramm
+  `IPSWidgetIPSViewChart` 544 × 222 bei 8/170 mit `showlegend` `"false"`, `showaxes` `"0"` (beide Achsen),
+  `dynamicscaling` `"true"`. Im Diagramm-Medium zwei Linien auf `side` `left`/`right` (z. B. Temperatur und
+  Feuchte) und ein Zustand als Band (`"type":"bool"`, `fillColor` dunkel, `title` `" "`), z. B. Lüfter an,
+  Bewegung erkannt oder Ventil offen. Auslöser: Pille im Grundriss mit durchsichtigem `IPSDetailButton` darüber.
+  Mit `copyPage` und `replaceIds` lässt sich ein fertiges Popup für den nächsten Raum übernehmen.
+- **Warnfläche hinter einem Text:** ein schreibgeschütztes `IPSToggleButton` ohne Text auf eine boolesche Variable
+  („Warnung aktiv“), `BackColor1` = Warnfarbe, `BackColor2` = normale Fläche, darüber auf höherer Ebene der Text
+  (`IPSVarLabel` auf eine Textvariable mit der Empfehlung). So färbt sich der Kasten nur, wenn es wichtig ist.
 
 ## 8. HTML-Boxen
 
@@ -431,7 +469,7 @@ Definition verwenden oder den Nutzer bitten, eine anzulegen.
 | Einheit fehlt oder Zahl statt Text (z. B. „4“ statt „geparkt“) | `Step` 0 nutzt das Profil nicht | `Step` 6 setzen (oder `Suffix`/`Digits` von Hand) |
 | Zahl ohne Nachkommastellen („8 °C“ statt „8,4 °C“) | bei `Step` 0 ist `Digits` standardmäßig 0 | `Digits` setzen, z. B. 1 |
 | Wertanzeige leer | `Step` 100 bei einem `IPSVarLabel` | `Step` weglassen (0) oder 6 |
-| Text wird abgeschnitten, Einheit fehlt | Feld zu schmal, Text bricht in eine unsichtbare zweite Zeile um | breiter machen oder Schrift verkleinern |
+| Text wird abgeschnitten, Einheit fehlt | Feld zu schmal, Text bricht in eine unsichtbare zweite Zeile um | breiter machen, Schrift verkleinern oder kürzere Zuordnungen (`Step` 1); ab 1.7 meldet das Modul solche Felder unter `hints` |
 | Hintergrundbild auf dem Handy abgeschnitten | Hintergründe werden nicht skaliert | Bild als `IPSImage` anlegen |
 | Änderungen weg | Designer hat danach gespeichert | Designer schließen, Sicherung prüfen |
 | App zeigt alten Stand | Zwischenspeicher | `resetCache`, Ansicht in der App neu laden |
@@ -446,6 +484,9 @@ Definition verwenden oder den Nutzer bitten, eine anzulegen.
 | Skript per MCP läuft falsch, Text erscheint als Ausgabe | Der Skripttext enthält irgendwo `<?php` (z. B. in einem eingebetteten Skript); dann setzt der Server kein `<?php` davor | den Text selbst mit `<?php` beginnen |
 | Ereignis ruft das falsche Skript bzw. doppelt auf | `IPS_SetEventScript` bei einem Ereignis unter einem Skript | Ereignis einfach unter das Skript legen: es ruft dann dieses Skript mit `SENDER` „Variable“ und `VARIABLE` auf |
 | Ältere Sicherungen fehlen, sehr alte sind noch da (bis 1.5) | Aufräumen sortierte nach Objekt-ID statt nach Datum | ab 1.6 behoben; zusätzlich je Tag eine Sicherung (`BackupKeepDays`) |
+| Sicherung von gestern schon weg (bis 1.6.1) | nur die neuesten 20 blieben, an Arbeitstagen entstehen mehr | ab 1.7 bleiben alle der letzten Tage (`BackupKeepAllDays`), begrenzt durch `BackupMaxMB` |
+| „Unbekannte Element-Eigenschaft "Widget.…"“ (bis 1.6.1) | einzelne Widget-Werte ließen sich nicht ändern | ab 1.7 möglich; vorher ganzes `Widget` lesen, ändern und zurückschreiben |
+| Zustandstext im Kasten bricht um („Keine / Bewegung“) | Profiltext länger als der Kasten | eigene kurze Zuordnungen mit `Step` 1 |
 
 ## 12. Grenzen
 
