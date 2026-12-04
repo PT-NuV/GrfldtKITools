@@ -14,7 +14,7 @@ Symcon-MCP-Server, lässt sich aber genauso aus eigenen PHP-Skripten nutzen.
 - **Version:** 1.7.1
 
 > **Inoffizielles Modul.** Es wird weder vom Entwickler von IPSView noch von Symcon unterstützt. Es arbeitet mit
-> dem internen Dateiformat von IPSView. Getestet mit IPSView 6.5 (6.5.20) und Symcon 9.1 Rust Edition (Beta).
+> dem internen Dateiformat von IPSView. Getestet mit IPSView 6.5 (6.5.20) und Symcon 10 (Beta, vormals 9.1 Rust Edition).
 > Ändert sich das Format in einer späteren IPSView-Version, kann das Modul Ansichten falsch lesen oder speichern.
 > **IPSView 7** speichert Ansichten in einem neuen Format; solche Ansichten erkennt das Modul ab 1.7.1 und lässt sie
 > unverändert.
@@ -22,7 +22,7 @@ Symcon-MCP-Server, lässt sich aber genauso aus eigenen PHP-Skripten nutzen.
 
 ## Voraussetzungen
 
-- IP-Symcon **9.1 Rust Edition (Beta)** oder neuer
+- Symcon **10 (Beta)** bzw. die Vorgängerversion **9.1 Rust Edition (Beta)** oder neuer
 - IPSView 6.5 (IPSViewConnect)
 - Für die Arbeit mit einer KI: der Symcon-MCP-Server, verbunden mit deinem KI-Assistenten
 - Die KI braucht Schreibrechte, um `RequestAction` auf die Variable „Befehl“ auszuführen

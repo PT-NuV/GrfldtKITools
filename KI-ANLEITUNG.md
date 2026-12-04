@@ -509,7 +509,7 @@ Definition verwenden oder den Nutzer bitten, eine anzulegen.
 
 ## 13. Grenzen
 
-- Das Modul ist inoffiziell, setzt Symcon 9.1 Rust Edition (Beta) oder neuer voraus und wurde mit IPSView 6.5 getestet.
+- Das Modul ist inoffiziell, setzt Symcon 9.1 Rust Edition (Beta) bzw. Symcon 10 (Beta) oder neuer voraus und wurde mit IPSView 6.5 getestet (zuletzt mit Symcon 10.0).
 - Es prüft Aufbau und Verweise, aber nicht das Aussehen. Das muss der Nutzer auf dem Gerät beurteilen.
 - Für Element- und Widget-Einstellungen, die hier nicht beschrieben sind: ein im Designer angelegtes Beispiel mit
   `getControls` lesen und dessen Felder übernehmen, statt Felder zu erfinden.
