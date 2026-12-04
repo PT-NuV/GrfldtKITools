@@ -22,7 +22,7 @@
  */
 class GrfldtKITools extends IPSModule
 {
-    private const VERSION = '1.7';
+    private const VERSION = '1.7.1';
     private const IVC_MODULE_ID = '{A9AD5292-2244-15E7-6007-C7B75164AE00}';
 
     // Reguläre Elementtypen laut Datenmodell-Referenz von IPSView 6.5 (dürfen neu angelegt werden)
@@ -322,12 +322,26 @@ class GrfldtKITools extends IPSModule
     // ---------------------------------------------------------------------------------------------
     // Lesen
 
+    // Dateiformat einer Ansicht (ab 1.7.1): "6.5" = bearbeitbar, "7" = neues Format von IPSView 7 (nicht bearbeitbar)
+    private function ViewFormat(int $id): string
+    {
+        $view = json_decode(base64_decode(IPS_GetMediaContent($id)));
+        if (is_object($view) && isset($view->schemaVersion, $view->pages)) {
+            return '7';
+        }
+        if (is_object($view) && isset($view->Pages)) {
+            return '6.5';
+        }
+        return 'unbekannt';
+    }
+
     private function ListViewObjects(): array
     {
         $list = [];
         foreach (IPS_GetMediaListByType(0) as $id) {
             $m = IPS_GetMedia($id);
-            $list[] = ['id' => $id, 'name' => IPS_GetName($id), 'size' => $m['MediaSize'], 'updated' => date('c', $m['MediaUpdated'])];
+            $list[] = ['id' => $id, 'name' => IPS_GetName($id), 'size' => $m['MediaSize'], 'updated' => date('c', $m['MediaUpdated']),
+                'format' => $this->ViewFormat($id)];
         }
         return $list;
     }
@@ -1074,7 +1088,8 @@ class GrfldtKITools extends IPSModule
                 $cards[] = [$c, $b];
             }
             if (!in_array($type, self::LAYOUT_BACKGROUND_TYPES, true)) {
-                $content[] = [$c, $b];
+                // Texte (ab 1.7.1): für Überlappungen zählt der geschätzte Textbereich, nicht das ganze Feld
+                $content[] = [$c, $type === 'IPSTxtLabel' ? $this->TextBox($c, $b) : $b];
             }
             // Texthöhe: mindestens 1,7 × Schriftgröße je Zeile, sonst schneidet IPSView Unterlängen (g, p, y) ab
             $size = (float) ($c->Font->Size ?? 0);
@@ -1162,6 +1177,26 @@ class GrfldtKITools extends IPSModule
             $sum += $w;
         }
         return $sum * ($bold ? 1.05 : 1.0) * $size * 1.333;
+    }
+
+    // Geschätzter Bereich eines einzeiligen Texts in seinem Feld (nach TextAlign links/mittig/rechts); passt der Text
+    // nicht sicher hinein oder ist er mehrzeilig, bleibt das ganze Feld.
+    private function TextBox(object $c, array $b): array
+    {
+        $text = (string) ($c->Text1 ?? '');
+        $size = (float) ($c->Font->Size ?? 0);
+        if ($text === '' || $size <= 0 || strpos($text, "\n") !== false || !empty($c->AutoSize)) {
+            return $b;
+        }
+        $est = $this->TextWidthPx($text, $size, !empty($c->Font->isBold)) + 4;
+        $w = $b[2] - $b[0];
+        if ($est >= $w) {
+            return $b;
+        }
+        $align = (int) ($c->TextAlign ?? 4);
+        $h = ($align >= 1 && $align <= 9) ? ($align - 1) % 3 : 0; // 0 links, 1 mittig, 2 rechts
+        $x0 = $h === 0 ? $b[0] : ($h === 1 ? $b[0] + ($w - $est) / 2 : $b[2] - $est);
+        return [$x0, $b[1], $x0 + $est, $b[3]];
     }
 
     // Textbreite (ab 1.7): Schätzung, ob ein Text in sein Feld passt (TextWidthPx). Passt der Text nicht in eine Zeile,
@@ -1548,6 +1583,12 @@ class GrfldtKITools extends IPSModule
             throw new Exception('#' . $viewID . ' ist keine IPSView-Ansicht.');
         }
         $view = json_decode(base64_decode(IPS_GetMediaContent($viewID)));
+        if (is_object($view) && isset($view->schemaVersion, $view->pages)) {
+            throw new Exception('Ansicht #' . $viewID . ' ist im neuen Format von IPSView 7 (schemaVersion '
+                . $view->schemaVersion . ') gespeichert. Dieses Modul bearbeitet nur Ansichten im Format von IPSView 6.5. '
+                . 'Im Designer 7 lässt sich eine Ansicht im 6.5-Format speichern (Einstellung storeViewAs65Format), '
+                . 'sonst die Schnittstelle von IPSView 7 verwenden.');
+        }
         if (!is_object($view) || !isset($view->Pages) || !is_array($view->Pages)) {
             throw new Exception('Ansicht #' . $viewID . ' lässt sich nicht lesen.');
         }

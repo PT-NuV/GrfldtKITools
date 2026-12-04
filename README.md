@@ -11,11 +11,13 @@ Symcon-MCP-Server, lässt sich aber genauso aus eigenen PHP-Skripten nutzen.
   (Entwickler von IPSView) zur Verfügung gestellt hat. Vielen Dank dafür! Die Referenz liegt nicht bei; die für
   die Arbeit nötigen Informationen stehen in `KI-ANLEITUNG.md`.
 - **Lizenz:** MIT, siehe `LICENSE`
-- **Version:** 1.7
+- **Version:** 1.7.1
 
 > **Inoffizielles Modul.** Es wird weder vom Entwickler von IPSView noch von Symcon unterstützt. Es arbeitet mit
 > dem internen Dateiformat von IPSView. Getestet mit IPSView 6.5 (6.5.20) und Symcon 9.1 Rust Edition (Beta).
 > Ändert sich das Format in einer späteren IPSView-Version, kann das Modul Ansichten falsch lesen oder speichern.
+> **IPSView 7** speichert Ansichten in einem neuen Format; solche Ansichten erkennt das Modul ab 1.7.1 und lässt sie
+> unverändert.
 > Vor jeder Änderung wird deshalb automatisch eine Sicherung angelegt (siehe unten).
 
 ## Voraussetzungen
@@ -137,6 +139,10 @@ der Antwort aus „Ergebnis“ und der Symcon- und IPSView-Version.
 
 ## Versionen
 
+- **1.7.1 (Beta):** Erkennt Ansichten im neuen Format von IPSView 7 und lehnt sie mit klarer Meldung ab (dieses Modul
+  bearbeitet nur das Format von IPSView 6.5); `listViews` zeigt das Format jeder Ansicht. Weniger Fehlalarme bei
+  Überlappungen: Bei Texten zählt der geschätzte Textbereich statt des ganzen Felds. KI-Anleitung: Abschnitt zu
+  IPSView 7 (unabhängige Kopie vor dem Umstieg, umbenannte Elementtypen, 6.5-Format im Designer 7).
 - **1.7 (Beta):** Layout-Prüfung schätzt jetzt auch die **Textbreite** und meldet Texte, die vermutlich abgeschnitten
   werden oder umbrechen (bei Wertanzeigen zählt der längste mögliche Profiltext). Elemente auf derselben Variable
   (z. B. Fenstersymbol mit Zustandstext) gelten nicht mehr als Überlappung. `updateControls` ändert einzelne Werte

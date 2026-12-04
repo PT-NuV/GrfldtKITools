@@ -61,7 +61,9 @@ Wenn die Symcon-Funktion `GKT_Execute` aufrufbar ist (z. B. über einen Skript-A
    - **Hinweise nach `apply` lesen.** Ab Version 1.6 prüft das Modul die geänderten Seiten auf Überlappungen,
      Elemente über dem Karten- oder Seitenrand, zu niedrige Texte und unpassende Werte von Werteknöpfen und meldet das
      unter `hints`. Ab 1.7 kommen vermutlich zu breite Texte hinzu (Schätzung, siehe „Textbreite“ in Abschnitt 7);
-     Elemente auf derselben Variable (z. B. Fenstersymbol mit Zustandstext) gelten nicht mehr als Überlappung. Diese Hinweise vor dem Speichern (beim `dryRun`) beheben oder dem Nutzer begründen.
+     Elemente auf derselben Variable (z. B. Fenstersymbol mit Zustandstext) gelten nicht mehr als Überlappung.
+     Ab 1.7.1 zählt bei Texten für Überlappungen nur der geschätzte Textbereich (kurze Legendentexte in breiten
+     Feldern lösen keinen Hinweis mehr aus). Diese Hinweise vor dem Speichern (beim `dryRun`) beheben oder dem Nutzer begründen.
    - **Nicht parallel arbeiten.** Arbeiten zwei Unterhaltungen gleichzeitig an derselben Ansicht, überschreiben sie
      sich gegenseitig. Vor größeren Umbauen mit `backups` prüfen, ob kurz vorher jemand anderes gespeichert hat.
 5. **Nur ändern, was gewünscht ist.** Lizenz-, Versions-, Passwort-, Farb- und Sondereinstellungen bestehender
@@ -488,7 +490,24 @@ Definition verwenden oder den Nutzer bitten, eine anzulegen.
 | „Unbekannte Element-Eigenschaft "Widget.…"“ (bis 1.6.1) | einzelne Widget-Werte ließen sich nicht ändern | ab 1.7 möglich; vorher ganzes `Widget` lesen, ändern und zurückschreiben |
 | Zustandstext im Kasten bricht um („Keine / Bewegung“) | Profiltext länger als der Kasten | eigene kurze Zuordnungen mit `Step` 1 |
 
-## 12. Grenzen
+## 12. IPSView 7 und das neue Dateiformat
+
+- Der IPSView Designer 7 speichert Ansichten in einem **neuen Format** (JSON mit `properties`, `schemaVersion`,
+  `styles`, `pages`, `images`; Elemente mit `type`, `objectId`, `controlId`, `positionX/Y`, `sizeWidth/Height`,
+  `layer` und sprechenden Eigenschaften wie `textOn`/`textOff`, `imageOn`/`imageOff`, `backColorOn`,
+  `radiiTopLeft`, Farben als `"r;g;b"`).
+- **Dieses Modul bearbeitet nur Ansichten im Format von IPSView 6.5.** `listViews` zeigt ab 1.7.1 das Format jeder
+  Ansicht (`format` `"6.5"` oder `"7"`); Ansichten im neuen Format werden mit einer klaren Meldung abgelehnt und
+  nicht verändert.
+- Vor dem Umstieg eine **unabhängige Kopie** der Ansicht anlegen (neues Medium mit gleichem Inhalt, `ID` und `Name`
+  im Inhalt anpassen; Diagramm-Medien kopieren und die Verweise umstellen, damit sich Änderungen nicht gegenseitig
+  beeinflussen). Die Ansicht, die weiter mit diesem Modul bearbeitet wird, **nicht im Designer 7 speichern**.
+- Laut Designer 7 lässt sich eine Ansicht auch im 6.5-Format speichern (Einstellung `storeViewAs65Format`); damit
+  sollte das Modul weiter nutzbar sein (noch nicht getestet).
+- Umbenannte Elementtypen beim Umstellen: `IPSInlineButton` → `IPSMenuButton`, `IPSInlinePage` → `IPSMenuContainer`,
+  `IPSDetailButton` → `IPSPopupButton`. Seiten haben `pageType` `main`, `standard` oder `popup`.
+
+## 13. Grenzen
 
 - Das Modul ist inoffiziell, setzt Symcon 9.1 Rust Edition (Beta) oder neuer voraus und wurde mit IPSView 6.5 getestet.
 - Es prüft Aufbau und Verweise, aber nicht das Aussehen. Das muss der Nutzer auf dem Gerät beurteilen.
