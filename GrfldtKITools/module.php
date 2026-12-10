@@ -18,11 +18,18 @@
  * durch Analyse von Ansichten und des IPSView-Clients erschlossen, der Code wurde von Claude geschrieben.
  * Ab Version 1.3 nach der Datenmodell-Referenz von Andreas Brauneis (Entwickler von IPSView).
  *
+ * Ab Version 1.8 auch Ansichten im Format von IPSView 7: Lesen immer, Ändern über die IPSViewAPI von IPSView
+ * (wird automatisch erkannt), siehe Format7.php.
+ *
  * Lizenz: MIT (siehe LICENSE)
  */
+require_once __DIR__ . '/Format7.php';
+
 class GrfldtKITools extends IPSModule
 {
-    private const VERSION = '1.7.1';
+    use GKTFormat7;
+
+    private const VERSION = '1.8';
     private const IVC_MODULE_ID = '{A9AD5292-2244-15E7-6007-C7B75164AE00}';
 
     // Reguläre Elementtypen laut Datenmodell-Referenz von IPSView 6.5 (dürfen neu angelegt werden)
@@ -233,33 +240,51 @@ class GrfldtKITools extends IPSModule
     // ---------------------------------------------------------------------------------------------
     private function Dispatch(array $cmd)
     {
+        // Ansichten im Format von IPSView 7 laufen über Format7.php (Speichern über die IPSViewAPI)
+        $v7 = isset($cmd['view']) && is_numeric($cmd['view']) && $this->IsView7((int) $cmd['view']);
         switch ($cmd['cmd'] ?? '') {
             case 'ping':
-                return ['module' => 'GrfldtKITools', 'version' => self::VERSION];
+                return ['module' => 'GrfldtKITools', 'version' => self::VERSION, 'api' => $this->ApiInfo()];
             case 'describe':
                 return $this->Describe();
             case 'listViews':
                 return $this->ListViewObjects();
+            case 'apiDoc':
+                return $this->ApiDoc((string) ($cmd['topic'] ?? 'overview'));
             case 'outline':
-                return $this->Outline($this->RequireInt($cmd, 'view'), $cmd['page'] ?? null);
+                return $v7 ? $this->Outline7((int) $cmd['view'], $cmd['page'] ?? null)
+                    : $this->Outline($this->RequireInt($cmd, 'view'), $cmd['page'] ?? null);
             case 'getControls':
-                return $this->GetControlsCmd($this->RequireInt($cmd, 'view'), $this->RequireString($cmd, 'page'), $cmd['items'] ?? []);
+                return $v7 ? $this->GetControls7((int) $cmd['view'], $this->RequireString($cmd, 'page'), $cmd['items'] ?? [])
+                    : $this->GetControlsCmd($this->RequireInt($cmd, 'view'), $this->RequireString($cmd, 'page'), $cmd['items'] ?? []);
             case 'getPage':
-                return $this->GetPageCmd($this->RequireInt($cmd, 'view'), $this->RequireString($cmd, 'page'));
+                return $v7 ? $this->GetPage7((int) $cmd['view'], $this->RequireString($cmd, 'page'))
+                    : $this->GetPageCmd($this->RequireInt($cmd, 'view'), $this->RequireString($cmd, 'page'));
             case 'getView':
-                return $this->GetViewCmd($this->RequireInt($cmd, 'view'), $cmd['keys'] ?? []);
+                return $v7 ? $this->GetView7((int) $cmd['view'], $cmd['keys'] ?? [])
+                    : $this->GetViewCmd($this->RequireInt($cmd, 'view'), $cmd['keys'] ?? []);
             case 'apply':
-                return $this->Apply($this->RequireInt($cmd, 'view'), $cmd['ops'] ?? [], !empty($cmd['dryRun']), !empty($cmd['force']), (string) ($cmd['note'] ?? ''));
+                return $v7 ? $this->Apply7((int) $cmd['view'], $cmd['ops'] ?? [], !empty($cmd['dryRun']), !empty($cmd['force']), (string) ($cmd['note'] ?? ''))
+                    : $this->Apply($this->RequireInt($cmd, 'view'), $cmd['ops'] ?? [], !empty($cmd['dryRun']), !empty($cmd['force']), (string) ($cmd['note'] ?? ''));
             case 'createView':
-                return $this->CreateViewCmd($this->RequireString($cmd, 'name'), $this->RequireInt($cmd, 'template'));
+                $tpl = $this->RequireInt($cmd, 'template');
+                if (!$this->GetValue('AllowCreateView')) {
+                    return $this->CreateViewCmd($this->RequireString($cmd, 'name'), $tpl); // meldet die fehlende Freigabe
+                }
+                return $this->IsView7($tpl) ? $this->CreateView7($this->RequireString($cmd, 'name'), $tpl)
+                    : $this->CreateViewCmd($this->RequireString($cmd, 'name'), $tpl);
             case 'backups':
                 return $this->ListBackups($this->RequireInt($cmd, 'view'));
             case 'restore':
-                return $this->Restore($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'));
+                return $v7 ? $this->Restore7((int) $cmd['view'], $this->RequireInt($cmd, 'backup'))
+                    : $this->Restore($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'));
             case 'diff':
-                return $this->DiffCmd($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'), $cmd['page'] ?? null);
+                return $v7 ? $this->Diff7((int) $cmd['view'], $this->RequireInt($cmd, 'backup'), $cmd['page'] ?? null)
+                    : $this->DiffCmd($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'), $cmd['page'] ?? null);
             case 'restorePage':
-                return $this->RestorePage($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'), $this->RequireString($cmd, 'page'),
+                return $v7 ? $this->RestorePage7((int) $cmd['view'], $this->RequireInt($cmd, 'backup'), $this->RequireString($cmd, 'page'),
+                    !empty($cmd['dryRun']), (string) ($cmd['note'] ?? ''))
+                    : $this->RestorePage($this->RequireInt($cmd, 'view'), $this->RequireInt($cmd, 'backup'), $this->RequireString($cmd, 'page'),
                     !empty($cmd['dryRun']), (string) ($cmd['note'] ?? ''));
             case 'resetCache':
                 return $this->ResetClientCache();
@@ -282,7 +307,29 @@ class GrfldtKITools extends IPSModule
                 'backups' => '{view}', 'restore' => '{view, backup}', 'resetCache' => '{}',
                 'diff' => '{view, backup, page?} (Unterschiede zwischen Sicherung und aktuellem Stand)',
                 'restorePage' => '{view, backup, page, dryRun?, note?} (nur eine Seite aus einer Sicherung zurückholen)',
-                'icons' => '{} (interne Icons: Nummer => Name)'
+                'icons' => '{} (interne Icons: Nummer => Name)',
+                'apiDoc' => '{topic?} (Anleitung und Schemas der IPSViewAPI für das Format 7, z. B. overview, index, controls/index, schema/page-entry)'
+            ],
+            'formats' => 'Ansichten gibt es im Format 6.5 und im Format 7 (IPSView 7, schemaVersion 1); listViews zeigt das Format. '
+                . 'Alle Befehle gelten für beide Formate, die Felder heißen aber je Format anders (siehe format7).',
+            'api' => $this->ApiInfo(),
+            'format7' => [
+                'speichern' => 'Über die IPSViewAPI (ReplaceView mit Revision, Schema-Prüfung, Sperre). Ohne API nur lesen. '
+                    . 'Vorher legt das Modul wie gewohnt eine Sicherung an.',
+                'elemente' => 'items/Element-IDs sind controlId. Felder: type, objectId, positionX, positionY, sizeWidth, sizeHeight, '
+                    . 'layer (1–4), font {fontSize, fontBold, …}, properties {…}, associations [{value, text, image, index}], remote, scriptVars.',
+                'addControls' => '{page, controls:[{type, objectId?, positionX, positionY, sizeWidth, sizeHeight, layer?, font?, properties?, ref?}]}; '
+                    . 'controlId vergibt das Modul. Komfort: IPSMenuContainer {container, page}, IPSMenuButton/IPSMenuImage {page, target?}, '
+                    . 'IPSPopupButton/IPSPopupImage {page}. Alte Typnamen (IPSInlineButton, IPSInlinePage, IPSDetailButton …) werden umgesetzt.',
+                'updateControls' => 'values mit Strukturfeldern, Punkt-Pfaden ("properties.textColor", "font.fontSize", "remote.visible.objectId") '
+                    . 'oder Kurzform: jeder andere Schlüssel gilt als properties.<Schlüssel> (z. B. {"text":"Licht","textColor":"#f5b453"}); null entfernt.',
+                'seiten' => 'addPage {name, title?, kind?: standard|popup|alternateMain, width?, height?, values?}; setPage values mit '
+                    . 'Feldern der Seite (pageTitle, width, height, pageColor "#RRGGBB", backgroundImage, resizeOption …).',
+                'setView' => 'values mit Feldern von view.properties; "styles.<Schlüssel>" setzt einen Style ("#RRGGBB" wird zum Farbobjekt).',
+                'farben' => 'Farb-Properties der Elemente als Text: "#RRGGBB", "r;g;b", "a;r;g;b", "transparent" oder "ViewColor(42)".',
+                'bilder' => 'properties.image/imageOn/imageOff/…: Bildkennung oder "ref:Name" aus addImage; addImage wie im Format 6.5.',
+                'doku' => 'Feldnamen je Elementtyp: {"cmd":"apiDoc","topic":"controls/index"} bzw. "schema/controls/<Typ>"',
+                'controlTypes' => self::$V7_CONTROL_TYPES
             ],
             'ops' => [
                 'setView' => '{values:{}}',
@@ -322,7 +369,7 @@ class GrfldtKITools extends IPSModule
     // ---------------------------------------------------------------------------------------------
     // Lesen
 
-    // Dateiformat einer Ansicht (ab 1.7.1): "6.5" = bearbeitbar, "7" = neues Format von IPSView 7 (nicht bearbeitbar)
+    // Dateiformat einer Ansicht (ab 1.7.1): "6.5" = Format von IPSView 6.5, "7" = neues Format von IPSView 7 (ab 1.8 über die IPSViewAPI)
     private function ViewFormat(int $id): string
     {
         $view = json_decode(base64_decode(IPS_GetMediaContent($id)));
@@ -337,11 +384,13 @@ class GrfldtKITools extends IPSModule
 
     private function ListViewObjects(): array
     {
+        $api = $this->ApiInstance();
         $list = [];
         foreach (IPS_GetMediaListByType(0) as $id) {
             $m = IPS_GetMedia($id);
+            $format = $this->ViewFormat($id);
             $list[] = ['id' => $id, 'name' => IPS_GetName($id), 'size' => $m['MediaSize'], 'updated' => date('c', $m['MediaUpdated']),
-                'format' => $this->ViewFormat($id)];
+                'format' => $format, 'editable' => $format === '6.5' || ($format === '7' && $api > 0)];
         }
         return $list;
     }
@@ -993,7 +1042,7 @@ class GrfldtKITools extends IPSModule
         try {
             $states = json_decode($this->ReadAttributeString('SavedStates'), true) ?: [];
             $view = json_decode(base64_decode(IPS_GetMediaContent($viewID)));
-            $states[(string) $viewID] = ['hash' => md5(IPS_GetMediaContent($viewID)), 'itemID' => (int) ($view->ItemID ?? 0), 'time' => time()];
+            $states[(string) $viewID] = ['hash' => md5(IPS_GetMediaContent($viewID)), 'itemID' => $this->ViewCounter($view), 'time' => time()];
             $this->WriteAttributeString('SavedStates', json_encode($states));
         } catch (Throwable $e) {
             // Merken ist nur eine Hilfe; Fehler hier dürfen das Speichern nicht verhindern
@@ -1014,13 +1063,25 @@ class GrfldtKITools extends IPSModule
         }
         $msg = 'Die Ansicht wurde seit dem letzten Speichern durch dieses Modul (' . date('d.m.Y H:i', $s['time'])
             . ') außerhalb geändert, z. B. im IPSView Designer.';
-        if ((int) ($view->ItemID ?? 0) < (int) $s['itemID']) {
+        if ($this->ViewCounter($view) < (int) $s['itemID']) {
             $msg .= ' ACHTUNG: Der Elementzähler ist kleiner als damals. Vermutlich wurde ein älterer Stand zurückgeschrieben '
                 . 'und Änderungen sind verloren. Mit dem Nutzer klären und ggf. {"cmd":"backups"} / {"cmd":"restore"} nutzen.';
         } else {
             $msg .= ' Mit dem Nutzer klären, ob das gewollt war.';
         }
         return $msg;
+    }
+
+    // Elementzähler einer Ansicht: ItemID (Format 6.5) bzw. properties.nextControlId (Format 7)
+    private function ViewCounter($view): int
+    {
+        if (!is_object($view)) {
+            return 0;
+        }
+        if (isset($view->schemaVersion)) {
+            return (int) ($view->properties->nextControlId ?? 0);
+        }
+        return (int) ($view->ItemID ?? 0);
     }
 
     // Hinweise, die das Speichern nicht verhindern
@@ -1584,10 +1645,8 @@ class GrfldtKITools extends IPSModule
         }
         $view = json_decode(base64_decode(IPS_GetMediaContent($viewID)));
         if (is_object($view) && isset($view->schemaVersion, $view->pages)) {
-            throw new Exception('Ansicht #' . $viewID . ' ist im neuen Format von IPSView 7 (schemaVersion '
-                . $view->schemaVersion . ') gespeichert. Dieses Modul bearbeitet nur Ansichten im Format von IPSView 6.5. '
-                . 'Im Designer 7 lässt sich eine Ansicht im 6.5-Format speichern (Einstellung storeViewAs65Format), '
-                . 'sonst die Schnittstelle von IPSView 7 verwenden.');
+            throw new Exception('Ansicht #' . $viewID . ' ist im Format von IPSView 7 (schemaVersion '
+                . $view->schemaVersion . ') gespeichert und kann hier nicht als Vorlage im Format 6.5 dienen.');
         }
         if (!is_object($view) || !isset($view->Pages) || !is_array($view->Pages)) {
             throw new Exception('Ansicht #' . $viewID . ' lässt sich nicht lesen.');
@@ -1972,7 +2031,7 @@ class GrfldtKITools extends IPSModule
             throw new Exception('Sicherung #' . $backupID . ' gehört nicht zu Ansicht #' . $viewID . '.');
         }
         $view = json_decode(base64_decode(IPS_GetMediaContent($backupID)));
-        if (!is_object($view) || !isset($view->Pages)) {
+        if (!is_object($view) || (!isset($view->Pages) && !isset($view->pages))) {
             throw new Exception('Sicherung #' . $backupID . ' ist beschädigt.');
         }
         return $view;
@@ -1980,7 +2039,9 @@ class GrfldtKITools extends IPSModule
 
     private function Restore(int $viewID, int $backupID): array
     {
-        $this->LoadBackup($viewID, $backupID);
+        if (!isset($this->LoadBackup($viewID, $backupID)->Pages)) {
+            throw new Exception('Sicherung #' . $backupID . ' ist im Format 7, die Ansicht im Format 6.5. Zurückspielen geht so nicht.');
+        }
         $this->LoadView($viewID);
         $current = IPS_GetMediaContent($viewID);
         $content = IPS_GetMediaContent($backupID);
@@ -1994,6 +2055,9 @@ class GrfldtKITools extends IPSModule
     private function DiffCmd(int $viewID, int $backupID, $pageName): array
     {
         $old = $this->LoadBackup($viewID, $backupID);
+        if (!isset($old->Pages)) {
+            throw new Exception('Sicherung #' . $backupID . ' ist im Format 7, die Ansicht im Format 6.5 – Vergleich nicht möglich.');
+        }
         $new = $this->LoadView($viewID);
         $pagesOf = function ($view) use ($pageName) {
             $out = [];
@@ -2096,6 +2160,9 @@ class GrfldtKITools extends IPSModule
     private function RestorePage(int $viewID, int $backupID, string $pageName, bool $dryRun, string $note): array
     {
         $old = $this->LoadBackup($viewID, $backupID);
+        if (!isset($old->Pages)) {
+            throw new Exception('Sicherung #' . $backupID . ' ist im Format 7 – Seite lässt sich nicht ins Format 6.5 übernehmen.');
+        }
         $original = IPS_GetMediaContent($viewID);
         $view = $this->LoadView($viewID);
         $external = $this->ExternalChange($viewID, $view);
