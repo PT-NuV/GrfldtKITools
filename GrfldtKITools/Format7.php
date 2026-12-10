@@ -152,6 +152,10 @@ trait GKTFormat7
                 $msg .= '. Die Ansicht wurde inzwischen geändert; nichts gespeichert. Neu lesen und die Änderung erneut vorbereiten.';
             } elseif ($code === 'VIEW_BUSY') {
                 $msg .= '. Die Ansicht ist gerade gesperrt; nichts gespeichert. Gleich noch einmal versuchen.';
+            } elseif ($code === 'SCHEMA_VALIDATION_FAILED' && ($r['path'] ?? '') === '/properties' && stripos((string) ($r['error'] ?? ''), 'license') !== false) {
+                $msg .= '. Nichts gespeichert. Die Ansicht stammt von einer frühen Version des Designers 7 und speichert die Lizenzangaben '
+                    . 'noch an einer Stelle, die die IPSViewAPI ablehnt. Abhilfe: Ansicht einmal im aktuellen IPSView Designer öffnen, '
+                    . 'speichern und den Designer schließen; danach geht es.';
             } elseif ($code === 'SCHEMA_VALIDATION_FAILED' || $code === 'MODEL_VALIDATION_FAILED') {
                 $msg .= '. Nichts gespeichert. Für das Format siehe {"cmd":"apiDoc","topic":"..."} (z. B. schema/page-entry oder controls/index).';
             }
@@ -965,7 +969,8 @@ trait GKTFormat7
             throw new Exception('Bild konnte nicht übernommen werden.');
         }
         $i = $tmp->Images[0];
-        $view->images[] = (object) ['imageData' => $i->ImageData, 'imageHash' => $hash, 'height' => $i->Height, 'width' => $i->Width];
+        // imageType -1 wie bei den vom Designer umgestellten Bildern
+        $view->images[] = (object) ['imageData' => $i->ImageData, 'imageHash' => $hash, 'imageType' => -1, 'height' => $i->Height, 'width' => $i->Width];
         return $hash;
     }
 
