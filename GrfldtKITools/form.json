@@ -2,7 +2,7 @@
     "elements": [
         {
             "type": "Label",
-            "caption": "Bearbeitet IPSView-Ansichten über Befehle (JSON) in der Variable \"Befehl\". Das Ergebnis steht in der Variable \"Ergebnis\". Vor jeder Änderung wird automatisch eine Sicherung angelegt."
+            "caption": "Bearbeitet IPSView-Ansichten über Befehle (JSON) in der Variable \"Befehl\". Das Ergebnis steht in der Variable \"Ergebnis\". Vor jeder Änderung wird automatisch eine Sicherung angelegt. Ansichten im Format von IPSView 7 werden über die IPSViewAPI gespeichert (wird automatisch erkannt)."
         },
         {
             "type": "NumberSpinner",
@@ -34,7 +34,7 @@
         },
         {
             "type": "Label",
-            "caption": "Grfldt KI Tools für IPSView: inoffizielles Modul von Cornelius Neufeldt (Garfieldt), entwickelt mit Unterstützung von Claude (Anthropic). Dateiformat nach der Referenz von Andreas Brauneis. Getestet mit IPSView 6.5 und Symcon 10 (Beta, vormals 9.1 Rust Edition). Lizenz: MIT."
+            "caption": "Grfldt KI Tools für IPSView: inoffizielles Modul von Cornelius Neufeldt (Garfieldt), entwickelt mit Unterstützung von Claude (Anthropic). Dateiformat nach der Referenz von Andreas Brauneis. Getestet mit IPSView 6.5 und 7 (über die IPSViewAPI) und Symcon 10 (Beta, vormals 9.1 Rust Edition). Lizenz: MIT."
         }
     ],
     "actions": [

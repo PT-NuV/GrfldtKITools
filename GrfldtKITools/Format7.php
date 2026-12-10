@@ -126,7 +126,8 @@ trait GKTFormat7
                 . 'IPSViewAPI (Schema-Prüfung, Sperre, Revision). Doku der API: {"cmd":"apiDoc","topic":"overview"}';
         } else {
             $out['use'] = 'IPSViewAPI nicht gefunden: Ansichten im Format 7 lassen sich nur lesen. Ansichten im Format 6.5 '
-                . 'bearbeitet das Modul wie bisher selbst.';
+                . 'bearbeitet das Modul wie bisher selbst. Die IPSViewAPI gibt es im Module Store (Bundle at.brownson.ipsviewapi, '
+                . 'derzeit Kanal Testing, Symcon 10); danach eine Instanz anlegen.';
         }
         return $out;
     }
@@ -137,7 +138,7 @@ trait GKTFormat7
         $inst = $this->ApiInstance();
         if ($inst === 0) {
             throw new Exception('Für Ansichten im Format von IPSView 7 wird zum Ändern die IPSViewAPI gebraucht '
-                . '(Modul "IPSViewAPI" von IPSView, aktive Instanz). Lesen geht auch ohne.');
+                . '(Module Store: at.brownson.ipsviewapi, aktive Instanz). Lesen geht auch ohne.');
         }
         $raw = call_user_func($function, $inst, ...$args);
         $r = json_decode((string) $raw, true);
@@ -155,7 +156,7 @@ trait GKTFormat7
             } elseif ($code === 'SCHEMA_VALIDATION_FAILED' && ($r['path'] ?? '') === '/properties' && stripos((string) ($r['error'] ?? ''), 'license') !== false) {
                 $msg .= '. Nichts gespeichert. Die Ansicht stammt von einer frühen Version des Designers 7 und speichert die Lizenzangaben '
                     . 'noch an einer Stelle, die die IPSViewAPI ablehnt. Abhilfe: Ansicht einmal im aktuellen IPSView Designer öffnen, '
-                    . 'speichern und den Designer schließen; danach geht es.';
+                    . 'speichern und den Designer schließen, dann erneut versuchen.';
             } elseif ($code === 'SCHEMA_VALIDATION_FAILED' || $code === 'MODEL_VALIDATION_FAILED') {
                 $msg .= '. Nichts gespeichert. Für das Format siehe {"cmd":"apiDoc","topic":"..."} (z. B. schema/page-entry oder controls/index).';
             }

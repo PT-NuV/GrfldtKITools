@@ -33,8 +33,8 @@ So sendest du einen Befehl:
 3. Antwortform: `{"ok":true,"id":…,"time":…,"result":…}` oder `{"ok":false,"error":"…"}`.
    Ein optionales Feld `"id"` im Befehl wird in der Antwort zurückgegeben.
 
-Wenn die Symcon-Funktion `GKT_Execute` aufrufbar ist (z. B. über einen Skript-Aufruf), geht auch
-`GKT_Execute(<Instanz-ID>, '<JSON>')`; sie liefert dieselbe Antwort direkt zurück.
+Einfacher, wenn der MCP-Server `symcon_call` anbietet: `symcon_call` mit `GKT_Execute` und den Argumenten
+`{"InstanceID": <Instanz-ID>, "Command": "<JSON>"}`; das liefert dieselbe Antwort direkt zurück.
 
 `{"cmd":"describe"}` liefert die aktuelle Liste aller Befehle, Operationen, Elementtypen und Hinweise.
 
@@ -85,9 +85,9 @@ Wenn die Symcon-Funktion `GKT_Execute` aufrufbar ist (z. B. über einen Skript-A
 
 | Befehl | Parameter | Zweck |
 |---|---|---|
-| `ping` | – | Modulversion |
+| `ping` | – | Modulversion und ob die IPSViewAPI gefunden wurde (`api`) |
 | `describe` | – | Befehle, Operationen, Typen, Hinweise |
-| `listViews` | – | alle IPSView-Ansichten (Medienobjekte vom Typ IPSView) |
+| `listViews` | – | alle IPSView-Ansichten (Medienobjekte vom Typ IPSView) mit `format` (`6.5`/`7`) und `editable` |
 | `outline` | `view`, `page?` | Seiten und Elemente als Tabelle: ItemID, Typ, Objekt-ID, X, Y, Breite, Höhe, Text {Parent/Objekt}, Menüziele |
 | `getControls` | `view`, `page`, `items` | Elemente vollständig |
 | `getPage` | `view`, `page` | Seite vollständig |
@@ -99,6 +99,9 @@ Wenn die Symcon-Funktion `GKT_Execute` aufrufbar ist (z. B. über einen Skript-A
 | `restorePage` | `view`, `backup`, `page`, `dryRun?`, `note?` | nur eine Seite aus einer Sicherung zurückholen, der Rest der Ansicht bleibt (ab 1.6) |
 | `resetCache` | – | Zwischenspeicher von IPSViewConnect leeren |
 | `icons` | – | interne Icons von IPSView: Nummer → Name |
+| `apiDoc` | `topic?` | Anleitung und Schemas der IPSViewAPI für das Format 7 (`overview`, `index`, `controls/…`, `schema/…`), ab 1.8 |
+
+Alle Befehle mit `view` funktionieren ab 1.8 für Ansichten in beiden Formaten (Format 7 siehe Abschnitt 12).
 
 ## 4. Operationen für `apply`
 
@@ -490,26 +493,85 @@ Definition verwenden oder den Nutzer bitten, eine anzulegen.
 | „Unbekannte Element-Eigenschaft "Widget.…"“ (bis 1.6.1) | einzelne Widget-Werte ließen sich nicht ändern | ab 1.7 möglich; vorher ganzes `Widget` lesen, ändern und zurückschreiben |
 | Zustandstext im Kasten bricht um („Keine / Bewegung“) | Profiltext länger als der Kasten | eigene kurze Zuordnungen mit `Step` 1 |
 
-## 12. IPSView 7 und das neue Dateiformat
+## 12. IPSView 7: neues Format und IPSViewAPI
 
-- Der IPSView Designer 7 speichert Ansichten in einem **neuen Format** (JSON mit `properties`, `schemaVersion`,
-  `styles`, `pages`, `images`; Elemente mit `type`, `objectId`, `controlId`, `positionX/Y`, `sizeWidth/Height`,
-  `layer` und sprechenden Eigenschaften wie `textOn`/`textOff`, `imageOn`/`imageOff`, `backColorOn`,
-  `radiiTopLeft`, Farben als `"r;g;b"`).
-- **Dieses Modul bearbeitet nur Ansichten im Format von IPSView 6.5.** `listViews` zeigt ab 1.7.1 das Format jeder
-  Ansicht (`format` `"6.5"` oder `"7"`); Ansichten im neuen Format werden mit einer klaren Meldung abgelehnt und
-  nicht verändert.
-- Vor dem Umstieg eine **unabhängige Kopie** der Ansicht anlegen (neues Medium mit gleichem Inhalt, `ID` und `Name`
-  im Inhalt anpassen; Diagramm-Medien kopieren und die Verweise umstellen, damit sich Änderungen nicht gegenseitig
-  beeinflussen). Die Ansicht, die weiter mit diesem Modul bearbeitet wird, **nicht im Designer 7 speichern**.
-- Laut Designer 7 lässt sich eine Ansicht auch im 6.5-Format speichern (Einstellung `storeViewAs65Format`); damit
-  sollte das Modul weiter nutzbar sein (noch nicht getestet).
-- Umbenannte Elementtypen beim Umstellen: `IPSInlineButton` → `IPSMenuButton`, `IPSInlinePage` → `IPSMenuContainer`,
-  `IPSDetailButton` → `IPSPopupButton`. Seiten haben `pageType` `main`, `standard` oder `popup`.
+Der IPSView Designer 7 speichert Ansichten in einem **neuen Format** (natives JSON, `schemaVersion` 1). Ab Version 1.8
+bearbeitet das Modul **beide Formate** mit denselben Befehlen. `listViews` zeigt je Ansicht `format` (`"6.5"` oder
+`"7"`) und `editable`; `ping` und `describe` zeigen unter `api`, ob die **IPSViewAPI** von IPSView gefunden wurde.
+
+### So arbeitet das Modul im Format 7
+
+- **Lesen** (`outline`, `getControls`, `getPage`, `getView`, `diff`, `backups`) geht immer, auch ohne IPSViewAPI.
+- **Ändern** (`apply`, `restore`, `restorePage`, `createView`) geht nur mit IPSViewAPI (Module Store:
+  `at.brownson.ipsviewapi`, derzeit Kanal Testing; eine Instanz anlegen). Ohne API wird die Änderung abgelehnt.
+- Ablauf beim Ändern: Das Modul liest die Ansicht samt **Revision**, führt die Operationen aus, prüft Verweise
+  (Seiten, Bilder, Symcon-Objekte, eindeutige `controlId`), legt wie gewohnt eine **Sicherung** an und speichert
+  über `IPSV_ReplaceView` mit dieser Revision. Die API prüft dabei das **Schema**, sperrt die Ansicht kurz und lehnt
+  ab, wenn sich die Ansicht inzwischen geändert hat (`REVISION_CONFLICT`). Scheitert das Speichern, ist nichts
+  geändert und die Sicherung wird wieder entfernt. Danach: neu lesen und die Änderung neu vorbereiten.
+- Ein Probelauf (`dryRun`) prüft nur die eigenen Regeln; die Schema-Prüfung der API läuft erst beim Speichern
+  (`schemaChecked` im Ergebnis).
+- Die ganze Ansicht (mit Bilddaten) wird nur im Modul verarbeitet, nicht im Gespräch übertragen.
+- Die eingebaute Anleitung der API ist über das Modul erreichbar: `{"cmd":"apiDoc","topic":"overview"}`,
+  `"index"` listet alle Themen (z. B. `controls/index`, `controls/variable-label`, `controls/energy-flow`,
+  `schema/controls/IPSToggleButton`, `details/resources`). **Feldnamen der Elemente dort nachschlagen, nicht raten.**
+
+### Felder im Format 7
+
+| Bereich | Format 6.5 | Format 7 |
+|---|---|---|
+| Seite | `PageName`, `PageTitle`, `IsPopup`/`IsInline`, `PopupWidth`/`PopupHeight`, `BackColor` | `pageName`, `pageTitle`, `pageType` (`main`/`standard`/`popup`/…), `width`/`height`, `pageColor` |
+| Element-ID | `ItemID` | `controlId` (vergibt das Modul; `items` in Befehlen sind controlIds) |
+| Bindung | `ID` | `objectId` |
+| Lage, Größe | `LocationX/Y`, `Width/Height`, `ItemLayer` | `positionX/Y`, `sizeWidth/Height`, `layer` |
+| Schrift | `Font {Size, isBold}` | `font {fontSize, fontBold}` |
+| Texte | `Text1`/`Text2` | `properties.text` bzw. `textOn`/`textOff` |
+| Bilder | `Image1`/`Image2` | `properties.image` bzw. `imageOn`/`imageOff` |
+| Farben | Farbobjekte `ForeColor1` … | Texte in `properties` (`textColor`, `backColorOn` …): `"#RRGGBB"`, `"r;g;b"`, `"ViewColor(42)"` |
+| Wertanzeige | `Step` 6 | `properties.valueDisplayType` 6 |
+| Container / Menü / Popup | `IPSInlinePage`, `IPSInlineButton`, `IPSDetailButton` | `IPSMenuContainer` (`containerType`, `pageName`), `IPSMenuButton` (`containerContent` …), `IPSPopupButton` (`popupPageName`) |
+| Diagramm | `Widget.objectid` | `properties.objectId` (setzt das Modul) |
+
+Komfort im Format 7:
+
+- `addControls`: `{"type":"IPSVarLabel","objectId":44317,"positionX":20,"positionY":50,"sizeWidth":160,"sizeHeight":34,
+  "font":{"fontSize":20,"fontBold":true},"valueDisplayType":6,"textColor":"#f5b453"}` – Schlüssel, die keine
+  Strukturfelder sind, landen automatisch unter `properties`. `IPSMenuContainer` mit `container`/`page`,
+  `IPSMenuButton` mit `page` (und `target`), `IPSPopupButton` mit `page`. Alte Typnamen werden umgesetzt.
+- `updateControls`: Punkt-Pfade (`"properties.textColor"`, `"font.fontSize"`, `"remote.visible.objectId"`) oder
+  Kurzform (`{"text":"Licht"}`); `null` entfernt einen Wert (zurück auf Style/Vorgabe).
+- `setPage`: Seitenfelder im neuen Format (`pageTitle`, `width`, `height`, `pageColor:"#1f2622"`, `resizeOption` …).
+- `setView`: Felder von `view.properties`; `"styles.<Schlüssel>"` setzt einen Style (`"#RRGGBB"` wird zum Farbobjekt).
+- `addImage`, `ref:`, `copyControls`, `copyPage` (mit `replaceIds`/`replaceText`), `renamePage` (passt Menü-, Popup-
+  und Containerverweise an), `restorePage` und `diff` funktionieren wie im Format 6.5.
+- Neue `controlId` vergibt das Modul fortlaufend über die ganze Ansicht und hält `properties.nextControlId` aktuell.
+
+### Arbeitsweise (nach der Anleitung von Andreas Brauneis)
+
+- Zuerst `outline` (bzw. mit Seite) lesen, nur betroffene Seiten genauer (`getControls`). Bereits Gelesenes
+  wiederverwenden.
+- Echte Geräte- und Variablen-IDs über den Symcon-MCP ermitteln, keine Beispiel-IDs übernehmen.
+- Andere Inhalte erhalten; nur dokumentierte Felder und Typen verwenden.
+- Für Energiefluss, PV, Batterie, Netz: `apiDoc` mit `controls/energy-flow` laden (`IPSFlowLine`, `IPSFlowText`).
+- Korrekturen direkt in der genannten Ansicht machen, keine zusätzliche Ansicht zum Testen anlegen.
+- **Nicht gleichzeitig im Designer arbeiten** – der Designer nutzt die Sperre der API nicht. Designer-Tab vor dem
+  Arbeiten neu laden und danach schließen.
+- Nach dem Speichern neu lesen und dem Nutzer sagen, was er im Designer/Client noch prüfen sollte (Navigation,
+  Popups, Größenanpassung, Bedienung).
+
+### Bekannt
+
+- Ansichten, die mit einer **frühen Fassung des Designers 7** gespeichert wurden, enthalten Lizenzangaben in
+  `properties`, die die API ablehnt (`SCHEMA_VALIDATION_FAILED` bei `/properties`, `licenseKey` …). Abhilfe: die
+  Ansicht einmal im aktuellen Designer öffnen und speichern.
+- Interne Icons (Bildnummern unter 1.000.000) sind im Format 7 noch nicht erprobt; das Modul weist darauf hin.
+- Zum Umstieg: vorher eine **unabhängige Kopie** der Ansicht anlegen (eigene Diagramm-Medien), die alte im Format 6.5
+  behalten und nicht im Designer 7 speichern. Umbenannte Typen: `IPSInlineButton` → `IPSMenuButton`,
+  `IPSInlinePage` → `IPSMenuContainer`, `IPSDetailButton` → `IPSPopupButton`.
 
 ## 13. Grenzen
 
-- Das Modul ist inoffiziell, setzt Symcon 9.1 Rust Edition (Beta) bzw. Symcon 10 (Beta) oder neuer voraus und wurde mit IPSView 6.5 getestet (zuletzt mit Symcon 10.0).
+- Das Modul ist inoffiziell, setzt Symcon 9.1 Rust Edition (Beta) bzw. Symcon 10 (Beta) oder neuer voraus und wurde mit IPSView 6.5 und IPSView 7 (Designer 7.0.0, IPSViewAPI 1.0.0) getestet (zuletzt mit Symcon 10.0).
 - Es prüft Aufbau und Verweise, aber nicht das Aussehen. Das muss der Nutzer auf dem Gerät beurteilen.
 - Für Element- und Widget-Einstellungen, die hier nicht beschrieben sind: ein im Designer angelegtes Beispiel mit
   `getControls` lesen und dessen Felder übernehmen, statt Felder zu erfinden.

@@ -11,19 +11,22 @@ Symcon-MCP-Server, lässt sich aber genauso aus eigenen PHP-Skripten nutzen.
   (Entwickler von IPSView) zur Verfügung gestellt hat. Vielen Dank dafür! Die Referenz liegt nicht bei; die für
   die Arbeit nötigen Informationen stehen in `KI-ANLEITUNG.md`.
 - **Lizenz:** MIT, siehe `LICENSE`
-- **Version:** 1.7.1
+- **Version:** 1.8
 
 > **Inoffizielles Modul.** Es wird weder vom Entwickler von IPSView noch von Symcon unterstützt. Es arbeitet mit
 > dem internen Dateiformat von IPSView. Getestet mit IPSView 6.5 (6.5.20) und Symcon 10 (Beta, vormals 9.1 Rust Edition).
 > Ändert sich das Format in einer späteren IPSView-Version, kann das Modul Ansichten falsch lesen oder speichern.
-> **IPSView 7** speichert Ansichten in einem neuen Format; solche Ansichten erkennt das Modul ab 1.7.1 und lässt sie
-> unverändert.
+> **IPSView 7** speichert Ansichten in einem neuen Format. Ab 1.8 bearbeitet das Modul auch diese: Lesen geht immer,
+> gespeichert wird über die **IPSViewAPI** von IPSView (Schema-Prüfung, Sperre, Revision), die das Modul selbst erkennt.
+> Ohne IPSViewAPI bleiben Ansichten im neuen Format unverändert (nur lesen).
 > Vor jeder Änderung wird deshalb automatisch eine Sicherung angelegt (siehe unten).
 
 ## Voraussetzungen
 
 - Symcon **10 (Beta)** bzw. die Vorgängerversion **9.1 Rust Edition (Beta)** oder neuer
-- IPSView 6.5 (IPSViewConnect)
+- IPSView 6.5 (IPSViewConnect) und/oder IPSView 7
+- Für Ansichten im Format von IPSView 7 zusätzlich die **IPSViewAPI** (Module Store: `at.brownson.ipsviewapi`, derzeit
+  Kanal Testing) mit einer Instanz; das Modul findet sie selbst
 - Für die Arbeit mit einer KI: der Symcon-MCP-Server, verbunden mit deinem KI-Assistenten
 - Die KI braucht Schreibrechte, um `RequestAction` auf die Variable „Befehl“ auszuführen
 
@@ -71,6 +74,10 @@ Tipp: Lass die KI zuerst eine Testseite oder eine Kopie deiner Ansicht bearbeite
 | `restorePage {view, backup, page, dryRun?}` | nur eine Seite aus einer Sicherung zurückholen (ab 1.6) |
 | `resetCache` | Zwischenspeicher von IPSViewConnect leeren |
 | `icons` | interne Icons von IPSView (Nummer und Name) |
+| `apiDoc {topic?}` | Anleitung und Schemas der IPSViewAPI für das Format 7 (ab 1.8) |
+
+Alle Befehle gelten ab 1.8 für Ansichten in beiden Formaten. Im Format 7 heißen die Felder anders (`controlId`,
+`objectId`, `positionX`, `properties.text` …); Einzelheiten in `KI-ANLEITUNG.md`, Abschnitt 12.
 
 ### Operationen für `apply`
 
@@ -139,6 +146,12 @@ der Antwort aus „Ergebnis“ und der Symcon- und IPSView-Version.
 
 ## Versionen
 
+- **1.8 (Beta):** Ansichten im **Format von IPSView 7** lassen sich jetzt mit denselben Befehlen lesen und ändern.
+  Das Modul erkennt die **IPSViewAPI** von IPSView selbst und speichert darüber (Schema-Prüfung, kurze Sperre,
+  Revisionsschutz gegen gleichzeitige Änderungen); dazu bleiben die Stärken des Moduls: automatische Sicherung vor
+  jedem Speichern, `diff`, `restore`, `restorePage`, Layout-Hinweise, Warnung bei Änderungen von außen, `ref:` und
+  Kurzformen. Ohne IPSViewAPI lassen sich Ansichten im Format 7 nur lesen; Ansichten im Format 6.5 bearbeitet das
+  Modul wie bisher selbst. Neuer Befehl `apiDoc` reicht die eingebaute Anleitung der IPSViewAPI durch.
 - **1.7.1 (Beta):** Erkennt Ansichten im neuen Format von IPSView 7 und lehnt sie mit klarer Meldung ab (dieses Modul
   bearbeitet nur das Format von IPSView 6.5); `listViews` zeigt das Format jeder Ansicht. Weniger Fehlalarme bei
   Überlappungen: Bei Texten zählt der geschätzte Textbereich statt des ganzen Felds. KI-Anleitung: Abschnitt zu

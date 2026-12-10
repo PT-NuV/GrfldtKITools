@@ -11,7 +11,7 @@
  * unterhalb dieser Instanz) abgelegt. Änderungen werden vor dem Speichern geprüft.
  *
  * Eigene Implementierung des Dateiformats, kein Code aus IPSView übernommen.
- * Inoffiziell: weder von IPSView noch von Symcon unterstützt. Getestet mit IPSView 6.5 und Symcon 9.1 Rust Edition (Beta).
+ * Inoffiziell: weder von IPSView noch von Symcon unterstützt. Getestet mit IPSView 6.5 und 7 und Symcon 10 (Beta).
  *
  * Autor: Cornelius Neufeldt (im Symcon-Forum: Garfieldt)
  * Entwickelt mit Unterstützung von Claude (KI-Assistent von Anthropic): Das Dateiformat wurde gemeinsam
