@@ -95,6 +95,12 @@ trait GKTFormat7
     // Geschützte View-Einstellungen (setView)
     private static $V7_VIEW_PROTECTED = ['id', 'nextControlId', 'authPassword'];
 
+    // Erlaubte Felder unter "properties" je Elementtyp (aus den Schemas der IPSViewAPI, je Aufruf zwischengespeichert)
+    private static $v7AllowedProps = [];
+
+    // In dieser Anweisung gesetzte Felder unter "properties": spl_object_id => [Element, [Schlüssel => true]]
+    private $v7SetProps = [];
+
     // ---------------------------------------------------------------------------------------------
     // IPSViewAPI
 
@@ -356,6 +362,7 @@ trait GKTFormat7
         $refs = [];
         $log = [];
         $touched = [];
+        $this->v7SetProps = [];
         foreach ($ops as $n => $op) {
             try {
                 $log[] = $this->ApplyOp7($view, $op, $refs, $touched);
@@ -366,7 +373,7 @@ trait GKTFormat7
         $this->Reindex7($view, array_keys($touched));
         $this->UpdateUsedIDs7($view);
         $view->properties->nextControlId = $this->NextControlId7($view);
-        $problems = $this->Validate7($view);
+        $problems = array_merge($this->Validate7($view), $this->CheckSetProps7());
         if ($problems && !$force) {
             throw new Exception('Prüfung fehlgeschlagen, nichts gespeichert: ' . implode(' | ', array_slice($problems, 0, 25)));
         }
@@ -702,6 +709,9 @@ trait GKTFormat7
             if ($parent === 'properties' && count($parts) === 1 && $v !== null) {
                 $v = $this->PropValue7($parts[0], $v);
             }
+            if ($parent === 'properties' && $v !== null) {
+                $this->NoteSetProp7($c, $parts[0]);
+            }
             if ($parent === 'font' && ($parts[0] ?? '') === 'fontSize' && $v !== null && (!is_numeric($v) || (float) $v <= 0)) {
                 throw new Exception('"font.fontSize" muss eine Zahl größer 0 sein.');
             }
@@ -747,6 +757,7 @@ trait GKTFormat7
             foreach ((array) $v as $pk => $pv) {
                 if ($pv !== null) {
                     $obj->$pk = $this->PropValue7((string) $pk, $pv);
+                    $this->NoteSetProp7($c, (string) $pk);
                 }
             }
             $c->properties = $obj;
@@ -794,6 +805,61 @@ trait GKTFormat7
             return $this->ContainerTypeValue($v);
         }
         return $this->ToJsonValue($v);
+    }
+
+    private function NoteSetProp7(object $c, string $key): void
+    {
+        $id = spl_object_id($c);
+        $this->v7SetProps[$id][0] = $c;
+        $this->v7SetProps[$id][1][$key] = true;
+    }
+
+    // Erlaubte Felder unter "properties" für einen Elementtyp laut Schema der IPSViewAPI (null = unbekannt)
+    private function AllowedProps7(string $type): ?array
+    {
+        if (array_key_exists($type, self::$v7AllowedProps)) {
+            return self::$v7AllowedProps[$type];
+        }
+        $allowed = null;
+        try {
+            $doc = $this->ApiCall('IPSV_GetDocumentation', 'schema/controls/' . $type);
+            $schema = json_decode((string) ($doc['content'] ?? ''), true);
+            foreach ((array) ($schema['allOf'] ?? []) as $part) {
+                if (isset($part['properties']['properties']['properties']) && is_array($part['properties']['properties']['properties'])) {
+                    $allowed = array_merge($allowed ?? [], array_keys($part['properties']['properties']['properties']));
+                }
+            }
+        } catch (Throwable $e) {
+            $allowed = null; // ohne API bzw. ohne Schema keine Prüfung
+        }
+        self::$v7AllowedProps[$type] = $allowed;
+        return $allowed;
+    }
+
+    // Felder, die in dieser Anweisung unter "properties" gesetzt wurden, aber für den Elementtyp nicht vorgesehen sind.
+    // Die IPSViewAPI speichert solche Felder ohne Fehler, IPSView beachtet sie aber nicht (meist Tippfehler).
+    private function CheckSetProps7(): array
+    {
+        $problems = [];
+        if ($this->ApiInstance() === 0) {
+            return $problems;
+        }
+        foreach ($this->v7SetProps as [$c, $keys]) {
+            $type = (string) ($c->type ?? '');
+            $allowed = $this->AllowedProps7($type);
+            if ($allowed === null) {
+                continue;
+            }
+            foreach (array_keys($keys) as $k) {
+                if (!in_array($k, $allowed, true) && isset($c->properties) && property_exists($c->properties, $k)) {
+                    $problems[] = ($c->controlId ?? 'neu') . ' ' . $type . ': properties.' . $k . ' gibt es für diesen Typ nicht '
+                        . '(IPSView würde es nicht beachten; Feldnamen: {"cmd":"apiDoc","topic":"schema/controls/' . $type . '"}, '
+                        . 'mit force trotzdem speichern)';
+                }
+            }
+        }
+        $this->v7SetProps = [];
+        return $problems;
     }
 
     private function ObjectRef7($v): int
